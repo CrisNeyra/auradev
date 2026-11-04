@@ -21,8 +21,6 @@
   inset: 0;
   z-index: 1;
   background: rgba(255, 255, 255, 0.48);
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
   pointer-events: none;
 }
 
@@ -70,12 +68,7 @@
   flex-direction: column;
   height: 100%;
   cursor: pointer;
-  transition: transform var(--transicion);
   outline: none;
-}
-
-.servicio-oferta__card-inner:hover {
-  transform: translateY(-4px);
 }
 
 .servicio-oferta__mas {
@@ -150,6 +143,11 @@
   padding: 22px 20px;
   box-shadow: 0 12px 36px rgba(0, 0, 0, 0.08);
   border: 1px solid var(--borde);
+  transition: box-shadow var(--transicion);
+}
+
+.servicio-oferta__card-inner:hover .servicio-oferta__panel {
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.12);
 }
 
 .servicio-oferta__lista {

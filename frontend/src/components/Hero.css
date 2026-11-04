@@ -14,7 +14,7 @@
   }
 }
 
-/* Capa de video de fondo (carrusel con crossfade) */
+/* Capa de video de fondo (un solo clip en loop) */
 .hero__video-layer {
   position: absolute;
   inset: 0;
@@ -29,17 +29,6 @@
   height: 100%;
   object-fit: cover;
   object-position: center;
-  opacity: 0;
-  transition: opacity 1s ease;
-  transform: translateZ(0);
-  will-change: opacity;
-}
-
-.hero__video.is-activo {
-  opacity: 0.55;
-}
-
-.hero__poster {
   opacity: 0.55;
 }
 
@@ -162,10 +151,6 @@
 
 @media (prefers-reduced-motion: reduce) {
   .hero__video {
-    transition: none;
-  }
-
-  .hero__video.is-activo {
     opacity: 0.6;
   }
 }

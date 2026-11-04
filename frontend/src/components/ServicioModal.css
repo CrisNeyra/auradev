@@ -1,9 +1,18 @@
+.modal-presence {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  pointer-events: none;
+  /* Si la animación suelta el style inline al terminar, no debe volver a opacidad 1 un frame. */
+  opacity: 0;
+}
+
 .modal-backdrop {
   position: fixed;
   inset: 0;
   background: rgba(0, 0, 0, 0.85);
-  backdrop-filter: blur(8px);
-  z-index: 1000;
+  z-index: 1;
+  pointer-events: auto;
 }
 
 .modal-wrapper {
@@ -13,7 +22,7 @@
   align-items: center;
   justify-content: center;
   padding: calc(100px + 16px) 24px 24px;
-  z-index: 1001;
+  z-index: 2;
   pointer-events: none;
   box-sizing: border-box;
 }
