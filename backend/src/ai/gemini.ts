@@ -1,7 +1,8 @@
 import { z } from 'zod'
 import { PROMPT_LABORATORIO } from './contextoEstudio.js'
 
-const MODELO_DEFAULT = 'gemini-2.5-flash'
+const MODELO_DEFAULT = 'gemini-3.5-flash'
+const RESPALDOS = ['gemini-flash-latest', 'gemini-3.1-flash-lite']
 const ENDPOINT = 'https://generativelanguage.googleapis.com/v1beta/models'
 
 export const propuestaSchema = z.object({
@@ -33,6 +34,11 @@ export function modeloGemini(): string {
   return process.env.GEMINI_MODEL?.trim() || MODELO_DEFAULT
 }
 
+function modelosAProbar(): string[] {
+  const lista = [modeloGemini(), ...RESPALDOS]
+  return lista.filter((modelo, i) => modelo && lista.indexOf(modelo) === i)
+}
+
 /** Saca el primer objeto JSON, aunque venga envuelto en un bloque markdown. */
 export function extraerJson(texto: string): unknown {
   const limpio = texto.trim().replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '')
@@ -55,33 +61,45 @@ export async function generarTexto(opts: {
   const key = process.env.GEMINI_API_KEY?.trim()
   if (!key) throw new Error('GEMINI_API_KEY ausente')
 
-  const url = `${ENDPOINT}/${encodeURIComponent(modeloGemini())}:generateContent?key=${encodeURIComponent(key)}`
-  const res = await fetch(url, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      systemInstruction: { parts: [{ text: opts.system }] },
-      contents: opts.contents,
-      generationConfig: {
-        temperature: opts.json ? 0.3 : 0.5,
-        maxOutputTokens: opts.json ? 1400 : 700,
-        ...(opts.json ? { responseMimeType: 'application/json' } : {}),
-      },
-    }),
+  const body = JSON.stringify({
+    systemInstruction: { parts: [{ text: opts.system }] },
+    contents: opts.contents,
+    generationConfig: {
+      temperature: opts.json ? 0.3 : 0.5,
+      maxOutputTokens: opts.json ? 1400 : 700,
+      ...(opts.json ? { responseMimeType: 'application/json' } : {}),
+    },
   })
 
-  if (!res.ok) {
-    const detalle = await res.text().catch(() => '')
-    throw new Error(`Gemini respondió ${res.status}: ${detalle.slice(0, 180)}`)
+  let ultimoError = 'Gemini no respondió'
+  for (const modelo of modelosAProbar()) {
+    const url = `${ENDPOINT}/${encodeURIComponent(modelo)}:generateContent?key=${encodeURIComponent(key)}`
+    try {
+      const res = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body,
+        signal: AbortSignal.timeout(12000),
+      })
+      if (res.ok) {
+        const data = (await res.json()) as {
+          candidates?: { content?: { parts?: { text?: string }[] } }[]
+        }
+        const texto =
+          data.candidates?.[0]?.content?.parts?.map((p) => p.text || '').join('') || ''
+        if (texto.trim()) return texto.trim()
+        ultimoError = 'Gemini devolvió una respuesta vacía'
+        continue
+      }
+      const detalle = await res.text().catch(() => '')
+      ultimoError = `Gemini respondió ${res.status}: ${detalle.slice(0, 180)}`
+      if (res.status !== 404 && res.status !== 429 && res.status !== 503) break
+    } catch (err) {
+      ultimoError = err instanceof Error ? err.message : 'Gemini no respondió'
+    }
   }
 
-  const data = (await res.json()) as {
-    candidates?: { content?: { parts?: { text?: string }[] } }[]
-  }
-  const texto =
-    data.candidates?.[0]?.content?.parts?.map((p) => p.text || '').join('') || ''
-  if (!texto.trim()) throw new Error('Gemini devolvió una respuesta vacía')
-  return texto.trim()
+  throw new Error(ultimoError)
 }
 
 const TIPOS: Record<string, string> = {

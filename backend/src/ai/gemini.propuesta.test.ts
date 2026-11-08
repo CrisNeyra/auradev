@@ -28,7 +28,7 @@ function respuestaGemini(texto: string) {
 describe('generarPropuesta', () => {
   beforeEach(() => {
     process.env.GEMINI_API_KEY = 'clave-de-prueba'
-    process.env.GEMINI_MODEL = 'gemini-2.5-flash'
+    process.env.GEMINI_MODEL = 'gemini-3.5-flash'
     vi.restoreAllMocks()
   })
 
