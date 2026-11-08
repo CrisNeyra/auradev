@@ -61,6 +61,8 @@ export const envSchema = z
     TELEGRAM_BOT_TOKEN: optionalStr,
     TELEGRAM_CHAT_ID: optionalStr,
     TELEGRAM_API_KEY: optionalStr,
+    GEMINI_API_KEY: optionalStr,
+    GEMINI_MODEL: optionalStr,
   })
   .passthrough()
   .superRefine((data, ctx) => {
@@ -80,6 +82,8 @@ export const envSchema = z
     check('TELEGRAM_BOT_TOKEN')
     check('TELEGRAM_CHAT_ID')
     check('TELEGRAM_API_KEY')
+    check('GEMINI_API_KEY')
+    check('GEMINI_MODEL')
 
     if (data.DATABASE_URL && !/^postgres(ql)?:\/\//i.test(data.DATABASE_URL)) {
       ctx.addIssue({

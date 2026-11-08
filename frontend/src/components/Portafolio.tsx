@@ -60,8 +60,8 @@ function Grilla({
 }
 
 /**
- * Dos bloques: páginas web y tiendas, y aplicaciones móviles (cards más grandes).
- * Sigue antes de Quiénes Somos.
+ * Dos bloques: páginas web y tiendas, y aplicaciones móviles.
+ * El Laboratorio IA sigue a esta sección.
  */
 export default function Portafolio() {
   return (

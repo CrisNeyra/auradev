@@ -7,6 +7,7 @@ const enlaces = [
   { to: '/#inicio', label: 'Inicio' },
   { to: '/#servicios', label: 'Servicios' },
   { to: '/#portafolio', label: 'Portafolio' },
+  { to: '/#laboratorio', label: 'Laboratorio' },
   { to: '/#nosotros', label: 'Quiénes Somos' },
   { to: '/#trabaja', label: 'Trabajá con nosotros' },
   { to: '/#contacto', label: 'Contacto' },

@@ -7,6 +7,8 @@ import { loadEnv } from './env.js'
 import { logger } from './utils/log.js'
 import { getMetricsSnapshot } from './utils/metrics.js'
 import contactoRouter from './routes/contacto.js'
+import chatRouter from './routes/chat.js'
+import laboratorioRouter from './routes/laboratorio.js'
 
 const env = loadEnv()
 if (!env.DATABASE_URL) {
@@ -43,6 +45,8 @@ app.get('/api/health', (_req: Request, res: Response) => {
 })
 
 app.use('/api/contacto', contactoRouter)
+app.use('/api/chat', chatRouter)
+app.use('/api/laboratorio', laboratorioRouter)
 
 app.use((_req: Request, res: Response) => {
   res.status(404).json({ error: 'Ruta no encontrada.' })

@@ -5,8 +5,10 @@ import Portafolio from '../components/Portafolio'
 import QuienesSomos from '../components/QuienesSomos'
 import TrabajaConNosotros from '../components/TrabajaConNosotros'
 import Contacto from '../components/Contacto'
+import Laboratorio from '../components/Laboratorio'
 import Footer from '../components/Footer'
 import WhatsAppFloat from '../components/WhatsAppFloat'
+import ChatAsistente from '../components/ChatAsistente'
 
 /** Landing: navbar, secciones y footer. */
 export default function Home() {
@@ -17,11 +19,13 @@ export default function Home() {
         <Hero />
         <Servicios />
         <Portafolio />
+        <Laboratorio />
         <QuienesSomos />
         <TrabajaConNosotros />
         <Contacto />
       </main>
       <Footer />
+      <ChatAsistente />
       <WhatsAppFloat />
     </>
   )
