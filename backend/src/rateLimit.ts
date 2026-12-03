@@ -8,23 +8,27 @@ import {
 const WINDOW_MS = 10 * 60 * 1000
 const MAX = 5
 
-let upstashLimiter: Ratelimit | null = null
+const upstashLimiters = new Map<number, Ratelimit>()
+let upstashUnavailable = false
 
-function getUpstashLimiter() {
+function getUpstashLimiter(max: number) {
+  if (upstashUnavailable) return null
+
   const url = process.env.UPSTASH_REDIS_REST_URL?.trim()
   const token = process.env.UPSTASH_REDIS_REST_TOKEN?.trim()
   if (!url || !token) return null
 
-  if (!upstashLimiter) {
-    const redis = new Redis({ url, token })
-    upstashLimiter = new Ratelimit({
-      redis,
-      limiter: Ratelimit.slidingWindow(MAX, '10 m'),
-      prefix: 'auradev:rl',
-    })
-  }
+  const existente = upstashLimiters.get(max)
+  if (existente) return existente
 
-  return upstashLimiter
+  const redis = new Redis({ url, token })
+  const limiter = new Ratelimit({
+    redis,
+    limiter: Ratelimit.slidingWindow(max, '10 m'),
+    prefix: `auradev:rl:${max}`,
+  })
+  upstashLimiters.set(max, limiter)
+  return limiter
 }
 
 /**
@@ -37,14 +41,19 @@ export async function checkRateLimit(
   key: string,
   { windowMs = WINDOW_MS, max = MAX } = {}
 ) {
-  const limiter = getUpstashLimiter()
+  const limiter = getUpstashLimiter(max)
 
   if (limiter) {
-    const result = await limiter.limit(key)
-    return {
-      limited: !result.success,
-      remaining: result.remaining,
-      resetAt: result.reset,
+    try {
+      const result = await limiter.limit(key)
+      return {
+        limited: !result.success,
+        remaining: result.remaining,
+        resetAt: result.reset,
+      }
+    } catch {
+      // Upstash caído / DNS inválido: no tumbar la API; seguir en memoria.
+      upstashUnavailable = true
     }
   }
 

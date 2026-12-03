@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
 import { API_URL, leerError } from '../config/api'
-import { useRevelado } from '../hooks/useRevelado'
 import './ChatAsistente.css'
 
 const SALUDO =
@@ -15,7 +14,11 @@ type Mensaje = {
   id: number
   rol: Rol
   texto: string
-  revelar?: boolean
+  entra?: boolean
+}
+
+function textoPlano(texto: string) {
+  return texto.replace(/\*\*/g, '').replace(/`/g, '')
 }
 
 function Robot() {
@@ -36,10 +39,13 @@ function Robot() {
 }
 
 function Burbuja({ mensaje }: { mensaje: Mensaje }) {
-  const texto = useRevelado(mensaje.texto, Boolean(mensaje.revelar))
   return (
-    <p className={`chat-asistente__burbuja chat-asistente__burbuja--${mensaje.rol}`}>
-      {texto}
+    <p
+      className={`chat-asistente__burbuja chat-asistente__burbuja--${mensaje.rol}${
+        mensaje.entra ? ' chat-asistente__burbuja--entra' : ''
+      }`}
+    >
+      {mensaje.texto}
     </p>
   )
 }
@@ -50,7 +56,6 @@ export default function ChatAsistente() {
   const [saludoVisible, setSaludoVisible] = useState(false)
   const [texto, setTexto] = useState('')
   const [enviando, setEnviando] = useState(false)
-  const saludo = useRevelado(PRESENTACION, saludoVisible)
   const [mensajes, setMensajes] = useState<Mensaje[]>([
     { id: 1, rol: 'asistente', texto: SALUDO },
   ])
@@ -70,10 +75,10 @@ export default function ChatAsistente() {
   }, [])
 
   useEffect(() => {
-    if (!saludoVisible || saludo.length < PRESENTACION.length) return
-    const ocultar = window.setTimeout(() => setSaludoVisible(false), 4000)
+    if (!saludoVisible) return
+    const ocultar = window.setTimeout(() => setSaludoVisible(false), 5600)
     return () => window.clearTimeout(ocultar)
-  }, [saludo, saludoVisible])
+  }, [saludoVisible])
 
   useEffect(() => {
     if (!abierto) return
@@ -130,7 +135,7 @@ export default function ChatAsistente() {
       if (!respuesta) throw new Error('No pudimos responder ahora.')
       setMensajes((prev) => [
         ...prev,
-        { id: idRef.current++, rol: 'asistente', texto: respuesta, revelar: true },
+        { id: idRef.current++, rol: 'asistente', texto: textoPlano(respuesta), entra: true },
       ])
     } catch (err) {
       const aviso = err instanceof Error ? err.message : 'No pudimos responder ahora.'
@@ -152,7 +157,7 @@ export default function ChatAsistente() {
           aria-label={`Cerrar presentación. ${PRESENTACION}`}
           onClick={() => setSaludoVisible(false)}
         >
-          <span aria-hidden="true">{saludo}</span>
+          <span aria-hidden="true">{PRESENTACION}</span>
         </button>
       )}
       {abierto && (
@@ -172,8 +177,13 @@ export default function ChatAsistente() {
               <Burbuja key={m.id} mensaje={m} />
             ))}
             {enviando && (
-              <p className="chat-asistente__burbuja chat-asistente__burbuja--asistente">
-                Escribiendo…
+              <p
+                className="chat-asistente__burbuja chat-asistente__burbuja--asistente chat-asistente__espera"
+                aria-label="Escribiendo"
+              >
+                <span />
+                <span />
+                <span />
               </p>
             )}
           </div>

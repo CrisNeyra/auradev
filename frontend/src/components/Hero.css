@@ -29,7 +29,23 @@
   height: 100%;
   object-fit: cover;
   object-position: center;
+  opacity: 0;
+  transition: opacity 0.7s ease;
+}
+
+.hero__video-layer.is-loop .hero__video {
+  transition-duration: 0.5s;
+}
+
+.hero__video.is-visible {
   opacity: 0.55;
+}
+
+.hero__video--muestra {
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  pointer-events: none;
 }
 
 /* Scrim para asegurar legibilidad del texto sobre el video */
@@ -151,6 +167,10 @@
 
 @media (prefers-reduced-motion: reduce) {
   .hero__video {
-    opacity: 0.6;
+    transition: none;
+  }
+
+  .hero__video.is-visible {
+    opacity: 0.55;
   }
 }

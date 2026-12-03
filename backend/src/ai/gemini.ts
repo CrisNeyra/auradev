@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { PROMPT_LABORATORIO } from './contextoEstudio.js'
+import { PROMPT_AJUSTE, PROMPT_LABORATORIO, PROMPT_PREGUNTA } from './contextoEstudio.js'
 
 const MODELO_DEFAULT = 'gemini-3.5-flash'
 const RESPALDOS = ['gemini-flash-latest', 'gemini-3.1-flash-lite']
@@ -102,6 +102,10 @@ export async function generarTexto(opts: {
   throw new Error(ultimoError)
 }
 
+export const preguntaSchema = z.object({
+  pregunta: z.string().trim().min(8).max(280),
+})
+
 const TIPOS: Record<string, string> = {
   web: 'Sitio web',
   ecommerce: 'E-commerce',
@@ -115,33 +119,73 @@ const PLAZOS: Record<string, string> = {
   flexible: 'Flexible',
 }
 
-/**
- * Pide una propuesta y la valida. Si el JSON no cierra, reintenta una vez.
- */
-export async function generarPropuesta(input: {
+type PedidoLab = {
   idea: string
   tipo: string
   plazo: string
-}): Promise<Propuesta> {
-  const pedido = `Idea: ${input.idea}\nTipo de proyecto: ${TIPOS[input.tipo] || input.tipo}\nPlazo deseado: ${PLAZOS[input.plazo] || input.plazo}`
-  let anterior = ''
+  aclaracion?: string
+}
 
+function pedidoBase(input: PedidoLab): string {
+  const lineas = [
+    `Idea: ${input.idea}`,
+    `Tipo de proyecto: ${TIPOS[input.tipo] || input.tipo}`,
+    `Plazo deseado: ${PLAZOS[input.plazo] || input.plazo}`,
+  ]
+  if (input.aclaracion?.trim()) lineas.push(`Aclaración: ${input.aclaracion.trim()}`)
+  return lineas.join('\n')
+}
+
+async function jsonConReintento<T>(
+  systemBase: string,
+  pedido: string,
+  parse: (data: unknown) => T
+): Promise<T> {
+  let anterior = ''
   for (let intento = 0; intento < 2; intento++) {
     const system =
       intento === 0
-        ? PROMPT_LABORATORIO
-        : `${PROMPT_LABORATORIO}\n\nEl intento anterior no era JSON válido. Respondé únicamente el objeto JSON.\n${anterior.slice(0, 500)}`
+        ? systemBase
+        : `${systemBase}\n\nEl intento anterior no era JSON válido. Respondé únicamente el objeto JSON.\n${anterior.slice(0, 500)}`
     const texto = await generarTexto({
       system,
       contents: [{ role: 'user', parts: [{ text: pedido }] }],
       json: true,
     })
     try {
-      return propuestaSchema.parse(extraerJson(texto))
+      return parse(extraerJson(texto))
     } catch {
       anterior = texto
     }
   }
+  throw new Error('La respuesta no llegó en un formato válido')
+}
 
-  throw new Error('La propuesta no llegó en un formato válido')
+/**
+ * Una sola pregunta de ajuste, citando la idea.
+ */
+export async function generarPregunta(input: PedidoLab): Promise<string> {
+  const data = await jsonConReintento(PROMPT_PREGUNTA, pedidoBase(input), (raw) =>
+    preguntaSchema.parse(raw)
+  )
+  return data.pregunta
+}
+
+/**
+ * Pide una propuesta y la valida. Si el JSON no cierra, reintenta una vez.
+ */
+export async function generarPropuesta(input: PedidoLab): Promise<Propuesta> {
+  return jsonConReintento(PROMPT_LABORATORIO, pedidoBase(input), (raw) =>
+    propuestaSchema.parse(raw)
+  )
+}
+
+/**
+ * Corrige una propuesta ya armada según la nota del usuario.
+ */
+export async function generarAjuste(
+  input: PedidoLab & { ajuste: string; propuestaPrevia: Propuesta }
+): Promise<Propuesta> {
+  const pedido = `${pedidoBase(input)}\nNota de ajuste: ${input.ajuste.trim()}\nPropuesta anterior:\n${JSON.stringify(input.propuestaPrevia)}`
+  return jsonConReintento(PROMPT_AJUSTE, pedido, (raw) => propuestaSchema.parse(raw))
 }

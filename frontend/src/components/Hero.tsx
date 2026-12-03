@@ -1,8 +1,11 @@
-import { useRef, useState, useEffect } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { motion } from 'framer-motion'
 import heroMp4 from '../img/hero0.mp4'
-import heroPoster from '../img/hero0.jpg'
 import './Hero.css'
+
+const CRUCE_S = 0.6
+const FUNDIDO_ENTRADA_MS = 700
+const FUNDIDO_CRUCE_MS = 520
 
 function prefiereMenosMovimiento() {
   return (
@@ -18,13 +21,39 @@ function esViewportMovil() {
   )
 }
 
+function capturarFrame(video: HTMLVideoElement): string | null {
+  if (!video.videoWidth || !video.videoHeight) return null
+  const canvas = document.createElement('canvas')
+  canvas.width = video.videoWidth
+  canvas.height = video.videoHeight
+  const ctx = canvas.getContext('2d')
+  if (!ctx) return null
+  ctx.drawImage(video, 0, 0)
+  try {
+    return canvas.toDataURL('image/jpeg', 0.82)
+  } catch {
+    return null
+  }
+}
+
 /**
- * Hero de inicio: un video en loop. En móvil o con reduced-motion muestra el poster.
+ * Hero de inicio: un video en loop con fundido al empalme.
+ * En móvil o con reduced-motion muestra un fotograma del mismo video.
  */
 export default function Hero() {
-  const [permitirVideo, setPermitirVideo] = useState(false)
+  const [permitirVideo, setPermitirVideo] = useState(
+    () => !prefiereMenosMovimiento() && !esViewportMovil()
+  )
+  const [revelado, setRevelado] = useState(false)
+  const [enLoop, setEnLoop] = useState(false)
+  const [capa, setCapa] = useState(0)
+  const [posterVivo, setPosterVivo] = useState<string | null>(null)
+  const [posterListo, setPosterListo] = useState(false)
   const seccionRef = useRef<HTMLElement>(null)
-  const videoRef = useRef<HTMLVideoElement | null>(null)
+  const muestraRef = useRef<HTMLVideoElement>(null)
+  const videos = useRef<(HTMLVideoElement | null)[]>([null, null])
+  const capaRef = useRef(0)
+  const cruzandoRef = useRef(false)
   const visibleRef = useRef(true)
 
   useEffect(() => {
@@ -32,11 +61,102 @@ export default function Hero() {
   }, [])
 
   useEffect(() => {
+    if (!posterVivo) return
+    const id = requestAnimationFrame(() => setPosterListo(true))
+    return () => cancelAnimationFrame(id)
+  }, [posterVivo])
+
+  useEffect(() => {
+    if (permitirVideo) return
+    const video = muestraRef.current
+    if (!video) return
+
+    let cancelado = false
+    const capturar = () => {
+      if (cancelado) return
+      const url = capturarFrame(video)
+      if (url) setPosterVivo(url)
+      video.pause()
+    }
+    const preparar = () => {
+      if (cancelado) return
+      video.addEventListener('seeked', capturar, { once: true })
+      try {
+        video.currentTime = 0.05
+      } catch {
+        video.removeEventListener('seeked', capturar)
+      }
+    }
+
+    if (video.readyState >= 2) preparar()
+    else video.addEventListener('loadeddata', preparar, { once: true })
+
+    return () => {
+      cancelado = true
+      video.pause()
+    }
+  }, [permitirVideo])
+
+  useEffect(() => {
     if (!permitirVideo) return
-    const v = videoRef.current
-    if (v && visibleRef.current) {
-      const p = v.play()
-      if (p && typeof p.catch === 'function') p.catch(() => {})
+    const primero = videos.current[0]
+    let esperaLoop = 0
+    const alReproducir = () => {
+      setRevelado(true)
+      esperaLoop = window.setTimeout(() => setEnLoop(true), FUNDIDO_ENTRADA_MS)
+    }
+    primero?.addEventListener('playing', alReproducir, { once: true })
+    if (primero && !primero.paused && primero.currentTime > 0) {
+      primero.removeEventListener('playing', alReproducir)
+      alReproducir()
+    } else if (primero && visibleRef.current) {
+      primero.play()?.catch(() => {})
+    }
+
+    const onTime = (index: number) => () => {
+      if (cruzandoRef.current || capaRef.current !== index) return
+      const actual = videos.current[index]
+      if (!actual || !Number.isFinite(actual.duration) || actual.duration < 1.5) return
+      if (actual.duration - actual.currentTime > CRUCE_S) return
+      const otro = index === 0 ? 1 : 0
+      const siguiente = videos.current[otro]
+      if (!siguiente) return
+
+      cruzandoRef.current = true
+      capaRef.current = otro
+      const play = () => {
+        siguiente.play()?.catch(() => {})
+      }
+      if (siguiente.currentTime > 0.05) {
+        siguiente.addEventListener('seeked', play, { once: true })
+        siguiente.currentTime = 0
+      } else {
+        play()
+      }
+      setCapa(otro)
+      window.setTimeout(() => {
+        actual.pause()
+        try {
+          actual.currentTime = 0
+        } catch {
+          /* el elemento puede haberse desmontado */
+        }
+        cruzandoRef.current = false
+      }, FUNDIDO_CRUCE_MS)
+    }
+
+    const offs = [0, 1].map((i) => {
+      const v = videos.current[i]
+      if (!v) return () => {}
+      const fn = onTime(i)
+      v.addEventListener('timeupdate', fn)
+      return () => v.removeEventListener('timeupdate', fn)
+    })
+
+    return () => {
+      window.clearTimeout(esperaLoop)
+      primero?.removeEventListener('playing', alReproducir)
+      offs.forEach((off) => off())
     }
   }, [permitirVideo])
 
@@ -48,14 +168,13 @@ export default function Hero() {
     const obs = new IntersectionObserver(
       ([entry]) => {
         visibleRef.current = entry.isIntersecting
-        const v = videoRef.current
-        if (!v) return
-        if (entry.isIntersecting) {
-          const p = v.play()
-          if (p && typeof p.catch === 'function') p.catch(() => {})
-        } else {
-          v.pause()
+        const lista = videos.current
+        if (!entry.isIntersecting) {
+          lista.forEach((v) => v?.pause())
+          return
         }
+        const activo = lista[capaRef.current]
+        activo?.play()?.catch(() => {})
       },
       { threshold: 0.15 }
     )
@@ -66,27 +185,42 @@ export default function Hero() {
 
   return (
     <section id="inicio" className="hero" ref={seccionRef}>
-      <div className="hero__video-layer" aria-hidden="true">
+      <div className={`hero__video-layer${enLoop ? ' is-loop' : ''}`} aria-hidden="true">
         {permitirVideo ? (
-          <video
-            ref={videoRef}
-            className="hero__video"
-            poster={heroPoster}
-            muted
-            loop
-            playsInline
-            autoPlay={false}
-            preload="metadata"
-          >
-            <source src={heroMp4} type="video/mp4" />
-          </video>
+          [0, 1].map((i) => (
+            <video
+              key={i}
+              ref={(nodo) => {
+                videos.current[i] = nodo
+              }}
+              className={`hero__video${capa === i && revelado ? ' is-visible' : ''}`}
+              muted
+              playsInline
+              autoPlay={false}
+              preload="auto"
+            >
+              <source src={heroMp4} type="video/mp4" />
+            </video>
+          ))
         ) : (
-          <img
-            className="hero__video hero__poster"
-            src={heroPoster}
-            alt=""
-            fetchPriority="high"
-          />
+          <>
+            <video
+              ref={muestraRef}
+              className="hero__video hero__video--muestra"
+              muted
+              playsInline
+              preload="auto"
+            >
+              <source src={heroMp4} type="video/mp4" />
+            </video>
+            {posterVivo && (
+              <img
+                className={`hero__video hero__poster-vivo${posterListo ? ' is-visible' : ''}`}
+                src={posterVivo}
+                alt=""
+              />
+            )}
+          </>
         )}
       </div>
 

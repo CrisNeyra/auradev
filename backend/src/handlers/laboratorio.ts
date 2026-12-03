@@ -1,31 +1,54 @@
 import { z } from 'zod'
-import { geminiConfigurado, generarPropuesta, type Propuesta } from '../ai/gemini.js'
+import {
+  geminiConfigurado,
+  generarAjuste,
+  generarPregunta,
+  generarPropuesta,
+  propuestaSchema,
+  type Propuesta,
+} from '../ai/gemini.js'
 import { checkRateLimit, clientIp } from '../rateLimit.js'
 import type { HttpRequestLike, HttpResponseLike } from '../types/http.js'
 import { logError } from '../utils/logger.js'
 
-export const laboratorioSchema = z.object({
-  idea: z.string().trim().min(1, 'Contanos la idea para armar la propuesta.').max(800),
-  tipo: z.enum(['web', 'ecommerce', 'app', 'automatizacion']),
-  plazo: z.enum(['urgente', '1-3-meses', 'flexible']),
-})
+const idea = z.string().trim().min(1, 'Contanos la idea para armar la propuesta.').max(800)
+const tipo = z.enum(['web', 'ecommerce', 'app', 'automatizacion'])
+const plazo = z.enum(['urgente', '1-3-meses', 'flexible'])
+const aclaracion = z.string().trim().min(1, 'Respondé la pregunta para armar la propuesta.').max(500)
+
+export const laboratorioSchema = z.discriminatedUnion('fase', [
+  z.object({ fase: z.literal('pregunta'), idea, tipo, plazo }),
+  z.object({ fase: z.literal('propuesta'), idea, tipo, plazo, aclaracion }),
+  z.object({
+    fase: z.literal('ajuste'),
+    idea,
+    tipo,
+    plazo,
+    aclaracion,
+    ajuste: z.string().trim().min(1, 'Contanos qué querés cambiar.').max(500),
+    propuestaPrevia: propuestaSchema,
+  }),
+])
 
 export type LaboratorioResponse =
-  | { ok: true; propuesta: Propuesta }
+  | { ok: true; fase: 'pregunta'; pregunta: string }
+  | { ok: true; fase: 'propuesta' | 'ajuste'; propuesta: Propuesta }
   | { error: string }
 
 const AVISO =
   'El laboratorio no está disponible ahora. Escribinos por WhatsApp o el formulario de contacto.'
 
+const LIMITE_LAB = 12
+
 /**
- * POST /api/laboratorio. Idea, tipo y plazo → propuesta validada.
+ * POST /api/laboratorio. Pregunta de ajuste, propuesta o corrección.
  */
 export async function handleLaboratorio(
   req: HttpRequestLike,
   res: HttpResponseLike<LaboratorioResponse>
 ) {
   const ip = clientIp(req)
-  const { limited, remaining, resetAt } = await checkRateLimit(`lab:${ip}`)
+  const { limited, remaining, resetAt } = await checkRateLimit(`lab:${ip}`, { max: LIMITE_LAB })
   res.setHeader('X-RateLimit-Remaining', String(remaining))
   res.setHeader('X-RateLimit-Reset', String(Math.ceil(resetAt / 1000)))
 
@@ -47,8 +70,17 @@ export async function handleLaboratorio(
   }
 
   try {
-    const propuesta = await generarPropuesta(validation.data)
-    return res.status(200).json({ ok: true, propuesta })
+    const data = validation.data
+    if (data.fase === 'pregunta') {
+      const pregunta = await generarPregunta(data)
+      return res.status(200).json({ ok: true, fase: 'pregunta', pregunta })
+    }
+    if (data.fase === 'propuesta') {
+      const propuesta = await generarPropuesta(data)
+      return res.status(200).json({ ok: true, fase: 'propuesta', propuesta })
+    }
+    const propuesta = await generarAjuste(data)
+    return res.status(200).json({ ok: true, fase: 'ajuste', propuesta })
   } catch (err) {
     logError('LAB_GEMINI', err)
     return res.status(502).json({
