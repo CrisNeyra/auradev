@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
 import { motion } from 'framer-motion'
 import heroMp4 from '../img/hero0.mp4'
+import heroPoster from '../img/hero0-poster.jpg'
 import './Hero.css'
 
 const CRUCE_S = 0.6
-const FUNDIDO_ENTRADA_MS = 700
 const FUNDIDO_CRUCE_MS = 520
 
 function prefiereMenosMovimiento() {
@@ -21,36 +21,19 @@ function esViewportMovil() {
   )
 }
 
-function capturarFrame(video: HTMLVideoElement): string | null {
-  if (!video.videoWidth || !video.videoHeight) return null
-  const canvas = document.createElement('canvas')
-  canvas.width = video.videoWidth
-  canvas.height = video.videoHeight
-  const ctx = canvas.getContext('2d')
-  if (!ctx) return null
-  ctx.drawImage(video, 0, 0)
-  try {
-    return canvas.toDataURL('image/jpeg', 0.82)
-  } catch {
-    return null
-  }
-}
-
 /**
- * Hero de inicio: un video en loop con fundido al empalme.
- * En móvil o con reduced-motion muestra un fotograma del mismo video.
+ * Hero de inicio: el primer fotograma del video actual está desde el arranque.
+ * En escritorio el mp4 lo cubre en cuanto reproduce. El segundo clip entra
+ * solo para el fundido del loop. En móvil o reduced-motion queda el fotograma.
  */
 export default function Hero() {
   const [permitirVideo, setPermitirVideo] = useState(
     () => !prefiereMenosMovimiento() && !esViewportMovil()
   )
-  const [revelado, setRevelado] = useState(false)
+  const [enMarcha, setEnMarcha] = useState(false)
   const [enLoop, setEnLoop] = useState(false)
   const [capa, setCapa] = useState(0)
-  const [posterVivo, setPosterVivo] = useState<string | null>(null)
-  const [posterListo, setPosterListo] = useState(false)
   const seccionRef = useRef<HTMLElement>(null)
-  const muestraRef = useRef<HTMLVideoElement>(null)
   const videos = useRef<(HTMLVideoElement | null)[]>([null, null])
   const capaRef = useRef(0)
   const cruzandoRef = useRef(false)
@@ -61,53 +44,14 @@ export default function Hero() {
   }, [])
 
   useEffect(() => {
-    if (!posterVivo) return
-    const id = requestAnimationFrame(() => setPosterListo(true))
-    return () => cancelAnimationFrame(id)
-  }, [posterVivo])
-
-  useEffect(() => {
-    if (permitirVideo) return
-    const video = muestraRef.current
-    if (!video) return
-
-    let cancelado = false
-    const capturar = () => {
-      if (cancelado) return
-      const url = capturarFrame(video)
-      if (url) setPosterVivo(url)
-      video.pause()
-    }
-    const preparar = () => {
-      if (cancelado) return
-      video.addEventListener('seeked', capturar, { once: true })
-      try {
-        video.currentTime = 0.05
-      } catch {
-        video.removeEventListener('seeked', capturar)
-      }
-    }
-
-    if (video.readyState >= 2) preparar()
-    else video.addEventListener('loadeddata', preparar, { once: true })
-
-    return () => {
-      cancelado = true
-      video.pause()
-    }
-  }, [permitirVideo])
-
-  useEffect(() => {
     if (!permitirVideo) return
     const primero = videos.current[0]
-    let esperaLoop = 0
     const alReproducir = () => {
-      setRevelado(true)
-      esperaLoop = window.setTimeout(() => setEnLoop(true), FUNDIDO_ENTRADA_MS)
+      setEnMarcha(true)
+      requestAnimationFrame(() => setEnLoop(true))
     }
-    primero?.addEventListener('playing', alReproducir, { once: true })
+    primero?.addEventListener('playing', alReproducir)
     if (primero && !primero.paused && primero.currentTime > 0) {
-      primero.removeEventListener('playing', alReproducir)
       alReproducir()
     } else if (primero && visibleRef.current) {
       primero.play()?.catch(() => {})
@@ -154,11 +98,10 @@ export default function Hero() {
     })
 
     return () => {
-      window.clearTimeout(esperaLoop)
       primero?.removeEventListener('playing', alReproducir)
       offs.forEach((off) => off())
     }
-  }, [permitirVideo])
+  }, [permitirVideo, enMarcha])
 
   useEffect(() => {
     if (!permitirVideo) return
@@ -186,41 +129,38 @@ export default function Hero() {
   return (
     <section id="inicio" className="hero" ref={seccionRef}>
       <div className={`hero__video-layer${enLoop ? ' is-loop' : ''}`} aria-hidden="true">
-        {permitirVideo ? (
-          [0, 1].map((i) => (
-            <video
-              key={i}
-              ref={(nodo) => {
-                videos.current[i] = nodo
-              }}
-              className={`hero__video${capa === i && revelado ? ' is-visible' : ''}`}
-              muted
-              playsInline
-              autoPlay={false}
-              preload="auto"
-            >
-              <source src={heroMp4} type="video/mp4" />
-            </video>
-          ))
-        ) : (
-          <>
-            <video
-              ref={muestraRef}
-              className="hero__video hero__video--muestra"
-              muted
-              playsInline
-              preload="auto"
-            >
-              <source src={heroMp4} type="video/mp4" />
-            </video>
-            {posterVivo && (
-              <img
-                className={`hero__video hero__poster-vivo${posterListo ? ' is-visible' : ''}`}
-                src={posterVivo}
-                alt=""
-              />
-            )}
-          </>
+        <img
+          className={`hero__video hero__poster${enMarcha ? ' is-oculto' : ''}`}
+          src={heroPoster}
+          alt=""
+          fetchPriority="high"
+        />
+        {permitirVideo && (
+          <video
+            ref={(nodo) => {
+              videos.current[0] = nodo
+            }}
+            className={`hero__video${capa === 0 && enMarcha ? ' is-visible' : ''}`}
+            muted
+            playsInline
+            autoPlay
+            preload="auto"
+          >
+            <source src={heroMp4} type="video/mp4" />
+          </video>
+        )}
+        {permitirVideo && enMarcha && (
+          <video
+            ref={(nodo) => {
+              videos.current[1] = nodo
+            }}
+            className={`hero__video${capa === 1 ? ' is-visible' : ''}`}
+            muted
+            playsInline
+            preload="auto"
+          >
+            <source src={heroMp4} type="video/mp4" />
+          </video>
         )}
       </div>
 
